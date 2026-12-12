@@ -145,7 +145,7 @@ end
 --- 恢复已删除的玩家（清除 deleted_at 时间戳）
 local function restorePlayer(identifier)
     return db.update(s.players)
-        .set({ deleted_at = nil })
+        .set({ deleted_at = sl.sql('NULL') })
         .where(sl.and_(
             sl.eq(s.players.identifier, identifier),
             sl.isNotNull(s.players.deleted_at)

@@ -15,7 +15,9 @@
 - ✅ **onUpdate 自动更新**: 字段在 UPDATE 时自动设置值
 - ✅ **JOIN 查询**: LEFT/INNER/RIGHT JOIN 跨表关联
 - ✅ **复杂条件**: AND/OR/NOT、IN/BETWEEN、IS NULL 等
-- ✅ **聚合查询**: COUNT/SUM/AVG 等统计功能
+- ✅ **聚合查询**: `.count()`、`sl.count/sum/avg/min/max`、`having`
+- ✅ **Upsert**: `onDuplicateKeyUpdate` + `sl.excluded`
+- ✅ **事务**: `db.transaction`（交互式）/ `db.batch`（原子批量）
 - ✅ **原始 SQL**: `sl.sql()` 嵌入原生 SQL 表达式
 
 ### 数据库关系
@@ -64,6 +66,28 @@ sleet_touch_player <identifier>       # 触发 last_seen 自动更新
 ```bash
 sleet_rich_stats                      # 富有玩家统计 (聚合查询)
 sleet_money <identifier> <amount>     # 原子金钱操作
+sleet_upsert_player <id> <name>       # Upsert：不存在则创建，存在则更新并加钱
+sleet_transfer <from> <to> <amount>   # 事务：银行转账，余额不足自动回滚
+```
+
+## 🔁 事务与 Upsert
+
+```lua
+-- 交互式事务：回调里只能用 tx；返回 false 或抛错即回滚
+local ok = db.transaction(function(tx)
+    local rows = tx.select().from(s.players).where(sl.eq(s.players.identifier, from)).execute()
+    if rows[1].bank < amount then return false end
+    tx.update(s.players).set({ bank = sl.sql('`bank` - ?', { amount }) }).where(sl.eq(s.players.identifier, from)).execute()
+end)
+
+-- Upsert
+db.insert(s.players)
+    .values({ identifier = id, name = name })
+    .onDuplicateKeyUpdate({ name = sl.excluded(s.players.name) })
+    .execute()
+
+-- 计数
+local total = db.select().from(s.players).count()
 ```
 
 ## 🔧 软删除 (Soft Delete)
@@ -100,11 +124,14 @@ last_seen = sl.timestamp().defaultNow().onUpdate(sl.sql('NOW()')).comment('最�
 
 当修改 schema.lua 后，使用 CLI 重新生成 SQL：
 ```bash
-cd sleet/cli
-go run . sql ../../sleet_orm_example/schema.lua --out ../../sleet_orm_example/schema.sql
+sleet sql schema.lua -o schema.sql
+sleet generate schema.lua      # 重新生成 .sleet/types.lua（IDE 类型推断）
 ```
+
+CLI 来自 [sleet-orm-cli](https://github.com/SleetCo/sleet-orm-cli)（`npm install -g sleet-orm-cli`）。
 
 ## 📚 更多信息
 
-- [Sleet ORM 文档](../sleet/README_CN.md)
-- [CLI 工具文档](../sleet/cli/README_CN.md)
+- [Sleet ORM 文档](https://github.com/SleetCo/sleet-orm/blob/main/README_CN.md)
+- [CLI 工具文档](https://github.com/SleetCo/sleet-orm-cli/blob/main/README_CN.md)
+- 需要 Sleet ORM `>= v0.3.0`（事务 / upsert / count）

@@ -12,31 +12,32 @@
 ---@class PlayersRecord
 ---@field id                       integer 玩家自增ID
 ---@field identifier               string 玩家唯一标识符（Steam/Discord）
----@field bank                     integer 银行余额
----@field job                      string 当前职业
----@field metadata                 table 扩展数据（许可证、角色信息等）
 ---@field name                     string 玩家名称
 ---@field money                    integer 现金
+---@field bank                     integer 银行余额
 ---@field is_admin                 boolean 是否为管理员
----@field last_seen                string 最后在线时间
+---@field job                      string 当前职业
+---@field metadata                 table 扩展数据（许可证、角色信息等）
+---@field last_seen                string 最后在线时间（自动更新）
 ---@field created_at               string 账号创建时间
+---@field deleted_at               string 软删除时间戳
 
 ---@class GangsRecord
+---@field id                       integer 帮派自增ID
+---@field name                     string 帮派唯一名称
+---@field label                    string 帮派显示名称
 ---@field owner                    string 帮主标识符
 ---@field bank                     integer 帮派金库余额
 ---@field max_grade                integer 最高等级数
 ---@field created_at               string 创建时间
----@field id                       integer 帮派自增ID
----@field name                     string 帮派唯一名称
----@field label                    string 帮派显示名称
 
 ---@class GangMembersRecord
----@field grade_name               string 等级名称
----@field joined_at                string 加入时间
 ---@field id                       integer 记录ID
 ---@field gang_id                  integer 所属帮派ID
 ---@field identifier               string 成员标识符
 ---@field grade                    integer 成员等级（0 = 新兵）
+---@field grade_name               string 等级名称
+---@field joined_at                string 加入时间
 
 ---@class ItemsRecord
 ---@field name                     string 物品唯一名称（作为主键）
@@ -61,31 +62,32 @@
 ---@class PlayersTable: SleetTableDef<PlayersRecord>
 ---@field id                       ColumnDef<integer> 玩家自增ID
 ---@field identifier               ColumnDef<string> 玩家唯一标识符（Steam/Discord）
----@field bank                     ColumnDef<integer> 银行余额
----@field job                      ColumnDef<string> 当前职业
----@field metadata                 ColumnDef<table> 扩展数据（许可证、角色信息等）
 ---@field name                     ColumnDef<string> 玩家名称
 ---@field money                    ColumnDef<integer> 现金
+---@field bank                     ColumnDef<integer> 银行余额
 ---@field is_admin                 ColumnDef<boolean> 是否为管理员
----@field last_seen                ColumnDef<string> 最后在线时间
+---@field job                      ColumnDef<string> 当前职业
+---@field metadata                 ColumnDef<table> 扩展数据（许可证、角色信息等）
+---@field last_seen                ColumnDef<string> 最后在线时间（自动更新）
 ---@field created_at               ColumnDef<string> 账号创建时间
+---@field deleted_at               ColumnDef<string> 软删除时间戳
 
 ---@class GangsTable: SleetTableDef<GangsRecord>
+---@field id                       ColumnDef<integer> 帮派自增ID
+---@field name                     ColumnDef<string> 帮派唯一名称
+---@field label                    ColumnDef<string> 帮派显示名称
 ---@field owner                    ColumnDef<string> 帮主标识符
 ---@field bank                     ColumnDef<integer> 帮派金库余额
 ---@field max_grade                ColumnDef<integer> 最高等级数
 ---@field created_at               ColumnDef<string> 创建时间
----@field id                       ColumnDef<integer> 帮派自增ID
----@field name                     ColumnDef<string> 帮派唯一名称
----@field label                    ColumnDef<string> 帮派显示名称
 
 ---@class GangMembersTable: SleetTableDef<GangMembersRecord>
----@field grade_name               ColumnDef<string> 等级名称
----@field joined_at                ColumnDef<string> 加入时间
 ---@field id                       ColumnDef<integer> 记录ID
 ---@field gang_id                  ColumnDef<integer> 所属帮派ID
 ---@field identifier               ColumnDef<string> 成员标识符
 ---@field grade                    ColumnDef<integer> 成员等级（0 = 新兵）
+---@field grade_name               ColumnDef<string> 等级名称
+---@field joined_at                ColumnDef<string> 加入时间
 
 ---@class ItemsTable: SleetTableDef<ItemsRecord>
 ---@field name                     ColumnDef<string> 物品唯一名称（作为主键）
@@ -113,9 +115,13 @@
 ---@field offset    fun(n: integer): PlayersSelectBuilder
 ---@field orderBy   fun(col: ColumnDef, dir?: string): PlayersSelectBuilder
 ---@field groupBy   fun(col: ColumnDef): PlayersSelectBuilder
+---@field having    fun(cond: table): PlayersSelectBuilder
+---@field distinct  fun(): PlayersSelectBuilder
+---@field withDeleted fun(): PlayersSelectBuilder
 ---@field leftJoin  fun(tbl: table, on: table): PlayersSelectBuilder
 ---@field innerJoin fun(tbl: table, on: table): PlayersSelectBuilder
 ---@field rightJoin fun(tbl: table, on: table): PlayersSelectBuilder
+---@field count     fun(): integer
 ---@field execute   fun(): PlayersRecord[]
 ---@field toSQL     fun(): string, table
 
@@ -125,9 +131,13 @@
 ---@field offset    fun(n: integer): GangsSelectBuilder
 ---@field orderBy   fun(col: ColumnDef, dir?: string): GangsSelectBuilder
 ---@field groupBy   fun(col: ColumnDef): GangsSelectBuilder
+---@field having    fun(cond: table): GangsSelectBuilder
+---@field distinct  fun(): GangsSelectBuilder
+---@field withDeleted fun(): GangsSelectBuilder
 ---@field leftJoin  fun(tbl: table, on: table): GangsSelectBuilder
 ---@field innerJoin fun(tbl: table, on: table): GangsSelectBuilder
 ---@field rightJoin fun(tbl: table, on: table): GangsSelectBuilder
+---@field count     fun(): integer
 ---@field execute   fun(): GangsRecord[]
 ---@field toSQL     fun(): string, table
 
@@ -137,9 +147,13 @@
 ---@field offset    fun(n: integer): GangMembersSelectBuilder
 ---@field orderBy   fun(col: ColumnDef, dir?: string): GangMembersSelectBuilder
 ---@field groupBy   fun(col: ColumnDef): GangMembersSelectBuilder
+---@field having    fun(cond: table): GangMembersSelectBuilder
+---@field distinct  fun(): GangMembersSelectBuilder
+---@field withDeleted fun(): GangMembersSelectBuilder
 ---@field leftJoin  fun(tbl: table, on: table): GangMembersSelectBuilder
 ---@field innerJoin fun(tbl: table, on: table): GangMembersSelectBuilder
 ---@field rightJoin fun(tbl: table, on: table): GangMembersSelectBuilder
+---@field count     fun(): integer
 ---@field execute   fun(): GangMembersRecord[]
 ---@field toSQL     fun(): string, table
 
@@ -149,9 +163,13 @@
 ---@field offset    fun(n: integer): ItemsSelectBuilder
 ---@field orderBy   fun(col: ColumnDef, dir?: string): ItemsSelectBuilder
 ---@field groupBy   fun(col: ColumnDef): ItemsSelectBuilder
+---@field having    fun(cond: table): ItemsSelectBuilder
+---@field distinct  fun(): ItemsSelectBuilder
+---@field withDeleted fun(): ItemsSelectBuilder
 ---@field leftJoin  fun(tbl: table, on: table): ItemsSelectBuilder
 ---@field innerJoin fun(tbl: table, on: table): ItemsSelectBuilder
 ---@field rightJoin fun(tbl: table, on: table): ItemsSelectBuilder
+---@field count     fun(): integer
 ---@field execute   fun(): ItemsRecord[]
 ---@field toSQL     fun(): string, table
 
@@ -161,9 +179,13 @@
 ---@field offset    fun(n: integer): InventorySelectBuilder
 ---@field orderBy   fun(col: ColumnDef, dir?: string): InventorySelectBuilder
 ---@field groupBy   fun(col: ColumnDef): InventorySelectBuilder
+---@field having    fun(cond: table): InventorySelectBuilder
+---@field distinct  fun(): InventorySelectBuilder
+---@field withDeleted fun(): InventorySelectBuilder
 ---@field leftJoin  fun(tbl: table, on: table): InventorySelectBuilder
 ---@field innerJoin fun(tbl: table, on: table): InventorySelectBuilder
 ---@field rightJoin fun(tbl: table, on: table): InventorySelectBuilder
+---@field count     fun(): integer
 ---@field execute   fun(): InventoryRecord[]
 ---@field toSQL     fun(): string, table
 

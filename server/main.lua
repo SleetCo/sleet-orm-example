@@ -67,30 +67,18 @@ end
 -- ────────────────────────────────────────────────
 -- 统计信息（展示聚合 + sl.sql）
 --
--- 聚合查询（COUNT/SUM/AVG 等）使用了 sl.sql() 原始表达式，
+-- 行数统计直接用 .count()（遵循 where / join / 软删除，返回整数）。
+-- 其他聚合（SUM/AVG 等）使用 sl.sum / sl.avg 等辅助函数，
 -- 其返回列无法被 CLI 静态分析，需手动用 ---@type 标注行形状。
 -- JOIN / 多表混合查询同理。
 -- ────────────────────────────────────────────────
 local function printStats()
-    ---@type { total: integer }[]
-    local playerCount = db.select({ sl.sql('COUNT(*) AS total') })
-        .from(s.players)
-        .execute()
-
-    ---@type { total: integer }[]
-    local gangCount = db.select({ sl.sql('COUNT(*) AS total') })
-        .from(s.gangs)
-        .execute()
-
-    ---@type { total: integer }[]
-    local itemCount = db.select({ sl.sql('COUNT(*) AS total') })
-        .from(s.items)
-        .execute()
+    local playerCount = db.select().from(s.players).count()
+    local gangCount   = db.select().from(s.gangs).count()
+    local itemCount   = db.select().from(s.items).count()
 
     print(('[sleet_example] 统计 — 玩家: %d | 帮派: %d | 物品: %d'):format(
-        playerCount[1] and playerCount[1].total or 0,
-        gangCount[1]   and gangCount[1].total   or 0,
-        itemCount[1]   and itemCount[1].total    or 0
+        playerCount, gangCount, itemCount
     ))
 end
 
@@ -171,7 +159,7 @@ RegisterCommand('sleet_restore_player', function(source, args)
     if not identifier then return print('用法: sleet_restore_player <identifier>') end
 
     local affected = db.update(s.players)
-        .set({ deleted_at = nil })
+        .set({ deleted_at = sl.sql('NULL') })
         .where(sl.and_(
             sl.eq(s.players.identifier, identifier),
             sl.isNotNull(s.players.deleted_at)
@@ -241,9 +229,9 @@ end, true)
 -- 复杂查询演示：富有的玩家统计
 RegisterCommand('sleet_rich_stats', function(source)
     ---@type { total: integer, avg_bank: number }[]
-    local stats = db.select({ 
-        sl.sql('COUNT(*) AS total'), 
-        sl.sql('AVG(bank) AS avg_bank') 
+    local stats = db.select({
+        sl.count(nil, 'total'),
+        sl.avg(s.players.bank, 'avg_bank'),
     })
         .from(s.players)
         .where(sl.gt(s.players.bank, 10000))
@@ -255,6 +243,47 @@ RegisterCommand('sleet_rich_stats', function(source)
             stat.total, stat.avg_bank
         ))
     end
+end, true)
+
+-- Upsert 演示：不存在则创建，存在则更新名称并加钱
+RegisterCommand('sleet_upsert_player', function(source, args)
+    local identifier, name = args[1], args[2]
+    if not identifier or not name then return print('用法: sleet_upsert_player <identifier> <name>') end
+
+    db.insert(s.players)
+        .values({ identifier = identifier, name = name })
+        .onDuplicateKeyUpdate({
+            name  = sl.excluded(s.players.name),             -- VALUES(`name`)
+            money = sl.sql('`money` + ?', { 100 }),
+        })
+        .execute()
+
+    print(('✓ upsert 完成: %s'):format(identifier))
+end, true)
+
+-- 事务演示：银行转账（余额不足则回滚）
+RegisterCommand('sleet_transfer', function(source, args)
+    local from, to, amount = args[1], args[2], tonumber(args[3])
+    if not from or not to or not amount or amount <= 0 then
+        return print('用法: sleet_transfer <from> <to> <amount>')
+    end
+
+    local ok = db.transaction(function(tx)
+        -- 回调里只能用 tx，不要用 db
+        local rows = tx.select().from(s.players).where(sl.eq(s.players.identifier, from)).limit(1).execute()
+        if not rows[1] or rows[1].bank < amount then return false end   -- 回滚
+
+        tx.update(s.players)
+            .set({ bank = sl.sql('`bank` - ?', { amount }) })
+            .where(sl.eq(s.players.identifier, from))
+            .execute()
+        tx.update(s.players)
+            .set({ bank = sl.sql('`bank` + ?', { amount }) })
+            .where(sl.eq(s.players.identifier, to))
+            .execute()
+    end)
+
+    print(ok and '✓ 转账成功' or '✗ 转账失败（余额不足或玩家不存在），已回滚')
 end, true)
 
 -- UPDATE 玩家金钱 原子
